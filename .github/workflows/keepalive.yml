@@ -1,0 +1,26 @@
+name: Keepalive scheduled workflows
+
+# GitHub disables scheduled workflows after 60 days without repository
+# activity. Re-enabling them through the API resets that counter, so this
+# runs well inside the window and touches both the daily scraper and itself.
+# No commits are made: the repository history stays clean.
+on:
+  schedule:
+    - cron: '17 3 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Re-enable scheduled workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in run-script.yml keepalive.yml; do
+            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"
+            echo "re-enabled ${wf}"
+          done
