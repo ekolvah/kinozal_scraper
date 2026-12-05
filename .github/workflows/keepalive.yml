@@ -1,9 +1,15 @@
 name: Keepalive scheduled workflows
 
 # GitHub disables scheduled workflows after 60 days without repository
-# activity. Re-enabling them through the API resets that counter, so this
-# runs well inside the window and touches both the daily scraper and itself.
-# No commits are made: the repository history stays clean.
+# activity. Calling the "enable" endpoint resets that counter even when the
+# workflow is already active — this is how gautamkrishnar/keepalive-workflow
+# works in its default API mode. Live observation (2026-12-05): a PUT .../enable
+# on the active run-script.yml moved the workflow's `updated_at` to the moment
+# of the call. No commits are made, so the history stays clean.
+#
+# keepalive.yml also re-enables itself, but that only helps while it keeps
+# running: if it is ever disabled, nothing revives it — re-enable it by hand
+# from the Actions tab (or `gh workflow enable keepalive.yml`).
 on:
   schedule:
     - cron: '17 3 1,15 * *'
@@ -20,7 +26,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          rc=0
           for wf in run-script.yml keepalive.yml; do
-            gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"
-            echo "re-enabled ${wf}"
+            api="repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}"
+            before="$(gh api "$api" --jq .state)"
+            gh api -X PUT "$api/enable"
+            after="$(gh api "$api" --jq '"\(.state) updated_at=\(.updated_at)"')"
+            echo "${wf}: ${before} -> ${after}"
+            # The keepalive is meant to fire before GitHub ever disables anything.
+            # Finding a workflow already disabled means it missed the window: it is
+            # revived above, but the run goes red so the gap is noticed.
+            if [ "$before" != "active" ]; then
+              echo "::error::${wf} was '${before}' before this run; the keepalive missed the 60-day window"
+              rc=1
+            fi
+            case "$after" in
+              active*) ;;
+              *) echo "::error::${wf} is still not active after enable: ${after}"; rc=1 ;;
+            esac
           done
+          exit "$rc"
