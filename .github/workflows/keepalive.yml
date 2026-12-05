@@ -26,20 +26,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The step shell is `bash -e`: an unguarded failing `gh api` (a transient
+          # API error) would abort the loop and leave the remaining workflows
+          # un-enabled. Every call is guarded so each workflow gets its attempt and
+          # every failure is reported; the run still goes red through `rc`.
           rc=0
           for wf in run-script.yml keepalive.yml; do
             api="repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}"
-            before="$(gh api "$api" --jq .state)"
-            gh api -X PUT "$api/enable"
-            after="$(gh api "$api" --jq '"\(.state) updated_at=\(.updated_at)"')"
+            before="$(gh api "$api" --jq .state)" || before="<unreadable>"
+            if ! gh api -X PUT "$api/enable"; then
+              echo "::error::${wf}: the enable call failed"
+              rc=1
+            fi
+            after="$(gh api "$api" --jq '"\(.state) updated_at=\(.updated_at)"')" || after="<unreadable>"
             echo "${wf}: ${before} -> ${after}"
             # The keepalive is meant to fire before GitHub ever disables anything.
             # Finding a workflow already disabled means it missed the window: it is
             # revived above, but the run goes red so the gap is noticed.
-            if [ "$before" != "active" ]; then
-              echo "::error::${wf} was '${before}' before this run; the keepalive missed the 60-day window"
-              rc=1
-            fi
+            case "$before" in
+              active) ;;
+              "<unreadable>") echo "::error::${wf}: could not read its state before enable"; rc=1 ;;
+              *) echo "::error::${wf} was '${before}' before this run; the keepalive missed the 60-day window"; rc=1 ;;
+            esac
             case "$after" in
               active*) ;;
               *) echo "::error::${wf} is still not active after enable: ${after}"; rc=1 ;;
