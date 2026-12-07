@@ -40,7 +40,8 @@ _RULES_DIR = _REPO_ROOT / ".claude" / "rules"
 # not permission to spend: substantive growth should name its byte cost, while
 # narrative belongs in the issue or PR. Lowering the threshold after moving rules
 # to on-demand documents prevents banking the freed space for silent growth.
-_BUDGET_BYTES = 5_000
+# 8,000 B: the installer-managed `.claude/rules/agent-process.md` (~3.5 KB) is always-load.
+_BUDGET_BYTES = 8_000
 
 _FRONTMATTER_PATHS_KEY = re.compile(r"^paths\s*:", re.MULTILINE)
 
