@@ -93,8 +93,18 @@ def _mapped_docs_in(directory: Path) -> list[Path]:
     return sorted(directory.rglob("*.md"))
 
 
+def _is_installer_managed(path: Path) -> bool:
+    """The agent-process installer owns a file whose first line is its marker."""
+    return path.read_text(encoding="utf-8").startswith("# agent-process:managed")
+
+
 def _mapped_docs() -> list[Path]:
-    return [path for directory in _SCOPED_DIRS for path in _mapped_docs_in(directory)]
+    return [
+        path
+        for directory in _SCOPED_DIRS
+        for path in _mapped_docs_in(directory)
+        if not _is_installer_managed(path)
+    ]
 
 
 def _header_region(path: Path) -> list[str]:
